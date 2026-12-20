@@ -12,6 +12,9 @@ import com.liquidglass.tvlauncher.logic.heroArtSources
 import com.liquidglass.tvlauncher.logic.highResBackdropUrl
 import com.liquidglass.tvlauncher.logic.landscapeArtUrl
 import com.liquidglass.tvlauncher.logic.HomeBackground
+import com.liquidglass.tvlauncher.logic.UpNextQueue
+import com.liquidglass.tvlauncher.logic.continueDeepLink
+import com.liquidglass.tvlauncher.logic.exactTitleMatch
 import com.liquidglass.tvlauncher.logic.homeMetaLine
 import com.liquidglass.tvlauncher.logic.posterUrl
 import com.liquidglass.tvlauncher.logic.CwItem
@@ -768,6 +771,30 @@ class LogicTest {
         assertEquals(HeroArtKind.BACKDROP, resolved.first().kind)
         assertTrue(resolved.any { it.kind == HeroArtKind.POSTER && it.url == "https://images.example/bb.jpg" })
         assertTrue(resolved.none { it.url.contains("wp_") || it.url.contains("thumb_") })
+    }
+
+    @Test
+    fun upNextSelectionKeepsOrderAndLaunchesTheFocusedCard() {
+        val queue = UpNextQueue()
+        val row = Catalog.starterRow
+        queue.replace(row)
+        val before = queue.ids()
+        assertEquals(row.take(4).map { it.id }, before)
+        for (index in before.indices) {
+            val selected = queue.select(index)
+            assertEquals(before, queue.ids())
+            assertEquals(row[index].id, selected?.id)
+            assertEquals(row[index].title, queue.itemAt(index)?.title)
+            val launch = continueDeepLink(queue.itemAt(index)!!) as CineLiveLaunch.Direct
+            assertEquals(row[index].imdbId, launch.itemId)
+            assertEquals("series", launch.contentType)
+            assertEquals("nuvio://detail/series/${row[index].imdbId}", launch.nuvio)
+        }
+        queue.replace(row)
+        assertEquals(before, queue.ids())
+        assertEquals(3, queue.selectedIndex)
+        assertTrue(exactTitleMatch("Foundation", "foundation"))
+        assertFalse(exactTitleMatch("Foundation", "Foundation and Empire"))
     }
 
     @Test

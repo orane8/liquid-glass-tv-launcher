@@ -150,7 +150,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
     private val rotateTick = object : Runnable {
         override fun run() {
             if (canRotate()) {
-                val items = controller.cw.take(4)
+                val items = cwAdapter.snapshot()
                 if (items.size > 1) {
                     rotateIndex = (rotateIndex + 1) % items.size
                     showBillboard(items[rotateIndex])
@@ -299,6 +299,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
             actionsRight.addView(button)
             navButtons += button
         }
+        navButtons.forEach { it.id = View.generateViewId() }
         topNav.addView(actionsRight, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
         pageColumn.addView(topNav)
 
@@ -337,6 +338,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
                 if (card != null) controller.launchCard(activity, card) else controller.launchCw(activity, billboard)
             }
         }
+        resume.id = View.generateViewId()
         details = TextView(context).apply {
             text = "Details"
             asPill(0x33FFFFFF)
@@ -352,6 +354,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
                 }
             }
         }
+        details.id = View.generateViewId()
         syncButton = TextView(context).apply {
             text = "Sync"
             asPill(0x33FFFFFF)
@@ -378,6 +381,9 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
             prepareBand()
             clipChildren = false
             clipToPadding = false
+            leaveUp = { navButtons.getOrNull(5) ?: navButtons.lastOrNull() }
+            leaveDown = { dockRow.findViewHolderForAdapterPosition(0)?.itemView ?: resume }
+            leaveLeft = { resume }
             setPadding(dp(4), dp(2), dp(4), dp(2))
             setItemViewCacheSize(4)
             (layoutManager as LinearLayoutManager).initialPrefetchItemCount = 4
@@ -1013,8 +1019,9 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
         } else {
             heroProgress.visibility = GONE
         }
-        rotateIndex = controller.cw.take(4).indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+        rotateIndex = cwAdapter.snapshot().indexOfFirst { it.id == item.id }.let { if (it < 0) rotateIndex else it }
         cwAdapter.setActive(item.id)
+        cwAdapter.paintHighlights(cwRow)
         paintDots()
         loadHeroLogo(item)
         if (page == Page.Home) {
@@ -1111,7 +1118,8 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
     }
 
     private fun canRotate(): Boolean {
-        return page == Page.Home && !idle && !rotationPaused && activity.hasWindowFocus() && controller.cw.size > 1
+        val queueFocused = activity.currentFocus?.let { childPosition(cwRow, it) } != null
+        return page == Page.Home && !idle && !rotationPaused && !queueFocused && activity.hasWindowFocus() && cwAdapter.itemCount > 1
     }
 
     private fun pauseRotation() {
@@ -1122,7 +1130,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
 
     private fun paintDots() {
         heroDots.removeAllViews()
-        val count = controller.cw.take(4).size.coerceAtLeast(1)
+        val count = cwAdapter.itemCount.coerceAtLeast(1)
         repeat(count) { index ->
             heroDots.addView(View(context).apply {
                 val on = index == rotateIndex
@@ -1203,9 +1211,9 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
                 Dir.Down -> if (dockAdapter.itemCount > 0) focusChild(dockRow, bandMemory[TvFocusRouter.DOCK].coerceIn(0, dockAdapter.itemCount - 1))
             }
             TvFocusRouter.CONTINUE -> when (dir) {
-                Dir.Up -> if (index > 0) focusChild(cwRow, index - 1) else navButtons.getOrNull(activeNav())?.requestFocus()
+                Dir.Up -> if (index > 0) focusChild(cwRow, index - 1) else (navButtons.getOrNull(5) ?: navButtons.lastOrNull())?.requestFocus()
                 Dir.Down -> if (index + 1 < queue) focusChild(cwRow, index + 1) else if (dockAdapter.itemCount > 0) focusChild(dockRow, 0)
-                Dir.Left -> details.requestFocus()
+                Dir.Left -> resume.requestFocus()
                 Dir.Right -> return true
             }
         }
@@ -1280,7 +1288,10 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
     }
 
     private fun focusContinue(item: CwItem) {
-        queuedItem = item
+        pauseRotation()
+        val index = cwAdapter.snapshot().indexOfFirst { it.id == item.id }
+        if (index >= 0) bandMemory[TvFocusRouter.CONTINUE] = index
+        queuedItem = cwAdapter.itemAt(index) ?: item
         queuedCard = null
         handler.removeCallbacks(heroDebounce)
         handler.removeCallbacks(hubHeroTick)
@@ -1327,13 +1338,50 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
     }
 
     private fun paintCw() {
+        val focusedId = activity.currentFocus?.let { focused ->
+            childPosition(cwRow, focused)?.let { cwAdapter.itemAt(it)?.id }
+        }
         cwAdapter.submit(controller.cw)
         cwAdapter.setActive(billboard.id)
+        cwAdapter.paintHighlights(cwRow)
         cwCount.text = "·  ${controller.cw.size}"
         val show = controller.cw.isNotEmpty()
         cwRow.visibility = if (show) VISIBLE else GONE
         cwSection.visibility = if (show) VISIBLE else GONE
         paintDots()
+        wireUpNextFocus()
+        if (focusedId != null) {
+            val index = cwAdapter.snapshot().indexOfFirst { it.id == focusedId }
+            if (index >= 0) focusChild(cwRow, index)
+        }
+    }
+
+    private fun wireUpNextFocus() {
+        val resumeId = resume.id
+        val controlId = navButtons.getOrNull(5)?.id ?: View.NO_ID
+        val dockId = dockRow.findViewHolderForAdapterPosition(0)?.itemView?.id ?: View.NO_ID
+        for (index in 0 until cwAdapter.itemCount) {
+            val card = cwRow.findViewHolderForAdapterPosition(index)?.itemView ?: continue
+            val up = if (index == 0) controlId else cwRow.findViewHolderForAdapterPosition(index - 1)?.itemView?.id ?: View.NO_ID
+            val down = if (index == cwAdapter.itemCount - 1) dockId else cwRow.findViewHolderForAdapterPosition(index + 1)?.itemView?.id ?: View.NO_ID
+            card.nextFocusUpId = if (up != View.NO_ID) up else card.id
+            card.nextFocusDownId = if (down != View.NO_ID) down else card.id
+            card.nextFocusLeftId = resumeId
+            card.nextFocusRightId = card.id
+        }
+        resume.nextFocusRightId = details.id
+        resume.nextFocusLeftId = resume.id
+        resume.nextFocusUpId = navButtons.getOrNull(activeNav())?.id ?: resume.id
+        details.nextFocusLeftId = resume.id
+        details.nextFocusRightId = cwRow.findViewHolderForAdapterPosition(bandMemory[TvFocusRouter.CONTINUE].coerceAtLeast(0))?.itemView?.id ?: details.id
+        details.nextFocusUpId = navButtons.getOrNull(activeNav())?.id ?: details.id
+        navButtons.forEachIndexed { index, button ->
+            button.nextFocusDownId = if (index >= 4) {
+                cwRow.findViewHolderForAdapterPosition(0)?.itemView?.id ?: resume.id
+            } else {
+                resume.id
+            }
+        }
     }
 
     private fun paintPlayer() {
@@ -1384,6 +1432,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
 
     private fun paintDock() {
         dockAdapter.submit(controller.dock)
+        dockRow.post { wireUpNextFocus() }
         val show = controller.dock.isNotEmpty()
         dockHost.visibility = if (show) VISIBLE else GONE
         dockWrap.visibility = if (show) VISIBLE else GONE
@@ -1397,6 +1446,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
         paintNav()
         paintHub()
         cwAdapter.notifyDataSetChanged()
+        cwRow.post { wireUpNextFocus() }
         movieStrips.forEach { it.adapter.notifyDataSetChanged() }
         showStrips.forEach { it.adapter.notifyDataSetChanged() }
         appAdapter.notifyDataSetChanged()
@@ -1613,7 +1663,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
             KeyEvent.KEYCODE_DPAD_DOWN -> Dir.Down
             else -> return false
         }
-        val focused = activity.currentFocus ?: return false
+        val focused = activity.currentFocus ?: findFocus() ?: return false
         if (!containsFocusTarget(focused)) return false
         return when (page) {
             Page.Home -> moveHome(focused, dir)
@@ -1634,6 +1684,14 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
     private fun moveHome(focused: View, dir: Dir): Boolean {
         pauseRotation()
         val spot = spotOf(focused) ?: return true
+        if (spot.first == TvFocusRouter.NAV && dir == Dir.Down) {
+            if (spot.second >= 4 && cwAdapter.itemCount > 0) focusChild(cwRow, 0) else resume.requestFocus()
+            return true
+        }
+        if (spot.first == TvFocusRouter.DOCK && dir == Dir.Up) {
+            resume.requestFocus()
+            return true
+        }
         if (spot.first == TvFocusRouter.HERO || spot.first == TvFocusRouter.CONTINUE) {
             return moveHomeStage(spot.first, spot.second, dir)
         }
@@ -1778,7 +1836,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
     }
 
     private fun currentBand(): Int {
-        val focused = activity.currentFocus ?: return TvFocusRouter.NAV
+        val focused = activity.currentFocus ?: findFocus() ?: return TvFocusRouter.NAV
         return spotOf(focused)?.first ?: TvFocusRouter.NAV
     }
 
@@ -1841,6 +1899,11 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
         val count = row.adapter?.itemCount ?: return
         if (count == 0) return
         val clamped = index.coerceIn(0, count - 1)
+        val ready = row.findViewHolderForAdapterPosition(clamped)?.itemView
+        if (ready != null) {
+            ready.requestFocus()
+            return
+        }
         (row.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(clamped, dp(16))
         row.post {
             val target = row.findViewHolderForAdapterPosition(clamped)?.itemView

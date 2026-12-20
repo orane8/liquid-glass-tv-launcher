@@ -29,6 +29,7 @@ import com.liquidglass.tvlauncher.logic.usableArtUri
 class RowRecyclerView(context: android.content.Context) : RecyclerView(context) {
     var leaveUp: (() -> View?)? = null
     var leaveDown: (() -> View?)? = null
+    var leaveLeft: (() -> View?)? = null
 
     init {
         isFocusable = false
@@ -46,10 +47,17 @@ class RowRecyclerView(context: android.content.Context) : RecyclerView(context) 
         val horizontal = (layoutManager as? LinearLayoutManager)?.orientation != LinearLayoutManager.VERTICAL
         if (!horizontal) {
             return when (direction) {
-                FOCUS_UP -> if (pos <= 0) leaveUp?.invoke() ?: focused else super.focusSearch(focused, direction) ?: focused
-                FOCUS_DOWN -> if (pos < 0 || pos >= count - 1) leaveDown?.invoke() ?: focused else super.focusSearch(focused, direction) ?: focused
-                FOCUS_LEFT, FOCUS_RIGHT -> focused
-                else -> super.focusSearch(focused, direction) ?: focused
+                FOCUS_UP -> when {
+                    pos <= 0 -> leaveUp?.invoke() ?: focused
+                    else -> findViewHolderForAdapterPosition(pos - 1)?.itemView ?: focused
+                }
+                FOCUS_DOWN -> when {
+                    pos < 0 || pos >= count - 1 -> leaveDown?.invoke() ?: focused
+                    else -> findViewHolderForAdapterPosition(pos + 1)?.itemView ?: focused
+                }
+                FOCUS_LEFT -> leaveLeft?.invoke() ?: focused
+                FOCUS_RIGHT -> focused
+                else -> focused
             }
         }
         return when (direction) {
@@ -104,17 +112,34 @@ class CwAdapter(
     private val items = ArrayList<CwItem>()
     private var activeId: String? = null
 
+    private companion object {
+        const val PAYLOAD_CONTENT = "content"
+    }
+
+    init {
+        setHasStableIds(true)
+    }
+
+    fun snapshot(): List<CwItem> = items.toList()
+
+    fun itemAt(index: Int): CwItem? = items.getOrNull(index)
+
     fun submit(next: List<CwItem>) {
+        val shown = next.take(4)
+        val sameOrder = items.map { it.id } == shown.map { it.id }
         items.clear()
-        items.addAll(next.take(4))
-        notifyDataSetChanged()
+        items.addAll(shown)
+        if (sameOrder && items.isNotEmpty()) notifyItemRangeChanged(0, items.size, PAYLOAD_CONTENT)
+        else notifyDataSetChanged()
     }
 
     fun setActive(id: String?) {
-        if (activeId == id) return
         activeId = id
-        notifyDataSetChanged()
     }
+
+    fun activeId(): String? = activeId
+
+    override fun getItemId(position: Int): Long = items.getOrNull(position)?.id?.hashCode()?.toLong() ?: RecyclerView.NO_ID
 
     override fun getItemCount(): Int = items.size
 
@@ -178,38 +203,72 @@ class CwAdapter(
         return Holder(root, image, title, meta, bar)
     }
 
+    override fun onBindViewHolder(holder: Holder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty()) {
+            bindCard(holder, position, reloadArt = false)
+            return
+        }
+        super.onBindViewHolder(holder, position, payloads)
+    }
+
     override fun onBindViewHolder(holder: Holder, position: Int) {
+        bindCard(holder, position, reloadArt = true)
+    }
+
+    fun paintHighlights(row: RecyclerView) {
+        for (index in 0 until row.childCount) {
+            val child = row.getChildAt(index)
+            val position = row.getChildAdapterPosition(child)
+            val item = items.getOrNull(position) ?: continue
+            paintHighlight(child, item.id == activeId)
+        }
+    }
+
+    private fun bindCard(holder: Holder, position: Int, reloadArt: Boolean) {
         val item = items[position]
         val caption = cwCaption(item)
         holder.title.text = item.title
         holder.meta.text = caption.ifBlank { item.genreLine }
         holder.meta.visibility = View.VISIBLE
-        val active = item.id == activeId
-        holder.root.background = glassDrawable(
-            if (active) 0x88303A4C.toInt() else 0x66141A24,
-            if (active) 0xCCFFFFFF.toInt() else 0x33FFFFFF,
-            holder.root.context.dpf(16f),
-            if (active) 2 else 1,
-        )
+        paintHighlight(holder.root, item.id == activeId)
         if (item.progress > 0.01f) {
             holder.bar.visibility = View.VISIBLE
             holder.bar.scaleX = item.progress.coerceIn(0.04f, 1f)
         } else {
             holder.bar.visibility = View.GONE
         }
-        bindPhoto(
-            cache,
-            holder.image,
-            "cw:${item.id}",
-            landscapeArtUrl(item.backgroundUri, item.posterUri, item.imdbId ?: item.id),
-            CW_MAX_W,
-            CW_MAX_H,
-            Bitmap.Config.RGB_565,
-            exact = false,
+        if (reloadArt) {
+            bindPhoto(
+                cache,
+                holder.image,
+                "cw:${item.id}",
+                landscapeArtUrl(item.backgroundUri, item.posterUri, item.imdbId ?: item.id),
+                CW_MAX_W,
+                CW_MAX_H,
+                Bitmap.Config.RGB_565,
+                exact = false,
+            )
+        }
+        holder.root.tag = item.id
+        holder.root.contentDescription = item.title
+        holder.root.setOnClickListener {
+            val current = itemAt(holder.bindingAdapterPosition) ?: return@setOnClickListener
+            onClick(current)
+        }
+        holder.root.setOnLongClickListener {
+            val current = itemAt(holder.bindingAdapterPosition) ?: return@setOnLongClickListener true
+            onLong(current)
+            true
+        }
+    }
+
+    private fun paintHighlight(root: View, active: Boolean) {
+        root.background = glassDrawable(
+            if (active) 0x88303A4C.toInt() else 0x66141A24,
+            if (active) 0xCCFFFFFF.toInt() else 0x33FFFFFF,
+            root.context.dpf(16f),
+            if (active) 2 else 1,
         )
-        holder.root.tag = item
-        holder.root.setOnClickListener { onClick(item) }
-        holder.root.setOnLongClickListener { onLong(item); true }
     }
 
     override fun onViewRecycled(holder: Holder) {
@@ -225,8 +284,10 @@ class CwAdapter(
         val bar: View,
     ) : RecyclerView.ViewHolder(root) {
         init {
+            root.id = View.generateViewId()
             root.tvFocus(12f, onFocused = {
-                (root.tag as? CwItem)?.let(onFocused)
+                val position = bindingAdapterPosition
+                itemAt(position)?.let(onFocused)
             }, strokeDp = 2f, scale = 1.04f)
         }
     }

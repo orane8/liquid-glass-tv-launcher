@@ -14,6 +14,8 @@ import com.liquidglass.tvlauncher.data.Intents
 import com.liquidglass.tvlauncher.logic.CineLiveLaunch
 import com.liquidglass.tvlauncher.logic.CineLiveLinks
 import com.liquidglass.tvlauncher.logic.imdbKey
+import com.liquidglass.tvlauncher.logic.continueMediaType
+import com.liquidglass.tvlauncher.logic.exactTitleMatch
 import com.liquidglass.tvlauncher.logic.watchMediaType
 import com.liquidglass.tvlauncher.data.LauncherPrefs
 import com.liquidglass.tvlauncher.data.UiSounds
@@ -363,7 +365,7 @@ class Controller(context: Context) {
             context,
             item.intentUri,
             imdbKey(item.id, item.imdbId),
-            watchMediaType(item.id, item.programType),
+            continueMediaType(item),
             item.title,
             item.posterUri,
             item.backgroundUri,
@@ -771,8 +773,7 @@ class Controller(context: Context) {
             } catch (_: Throwable) {
                 null
             } ?: continue
-            val match = parseCinemeta(json, kind, 6).firstOrNull { it.name.equals(needle, ignoreCase = true) }
-                ?: parseCinemeta(json, kind, 6).firstOrNull()
+            val match = parseCinemeta(json, kind, 6).firstOrNull { exactTitleMatch(needle, it.name) }
             if (match != null) return match
         }
         return null

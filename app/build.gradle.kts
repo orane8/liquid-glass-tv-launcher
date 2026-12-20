@@ -12,8 +12,8 @@ android {
         applicationId = "com.liquidglass.tvlauncher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.1.0"
+        versionCode = 17
+        versionName = "2.1.1"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }

@@ -178,7 +178,7 @@ class HubLayoutTest {
         val dialog = showControlCenter(activity, shell, controller, {}, {}, {}, {})
         assertTrue(dialog.isShowing)
         assertTrue(findContaining(dialog.window?.decorView ?: shell, "Check Now") != null)
-        assertTrue(findContaining(dialog.window?.decorView ?: shell, "Lumen v2.1.0") != null)
+        assertTrue(findContaining(dialog.window?.decorView ?: shell, "Lumen v2.1.1") != null)
         assertTrue(findContaining(dialog.window?.decorView ?: shell, "Crisp 4K Scenic Wallpaper") != null)
         dialog.dismiss()
         click(shell, "Home")
@@ -187,6 +187,30 @@ class HubLayoutTest {
         assertEquals(View.GONE, shellField<View>(shell, "hubBlock").visibility)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(sdk == 30 || sdk == 34)
+    }
+
+    @Test
+    fun upNextDownStaysInTheQueueAndKeepsCardOrder() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().get()
+        val shell = activityField<ShellView>(activity, "shell")
+        measure(shell)
+        shadowOf(Looper.getMainLooper()).idle()
+        val row = shellField<ViewGroup>(shell, "cwRow")
+        assertTrue(row.childCount >= 2)
+        val before = (0 until row.childCount).map { row.getChildAt(it).contentDescription?.toString() }
+        assertTrue(row.getChildAt(0).requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(shell.handleKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(row.getChildAt(1).isFocused)
+        val after = (0 until row.childCount).map { row.getChildAt(it).contentDescription?.toString() }
+        assertEquals(before, after)
+        assertTrue(shell.handleKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(row.getChildAt(2).isFocused)
+        assertEquals(before, (0 until row.childCount).map { row.getChildAt(it).contentDescription?.toString() })
+        row.getChildAt(2).performClick()
+        assertEquals(before[2], row.getChildAt(2).contentDescription?.toString())
     }
 
     private fun assertHome(shell: ShellView) {

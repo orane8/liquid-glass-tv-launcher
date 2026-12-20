@@ -306,7 +306,7 @@ class WatchNextSource(context: Context) {
                 connectTimeout = 6_000
                 readTimeout = 8_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Lumen/2.1.0")
+                setRequestProperty("User-Agent", "Lumen/2.1.1")
             }
             return if (connection.responseCode in 200..299) connection.inputStream else {
                 connection.disconnect()
