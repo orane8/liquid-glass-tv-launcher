@@ -33,6 +33,35 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     var lastTurn = 0L
     var lastIdle = 0L
     var opened = 0L
+    val extras = ReelExtras(this)
+    var box = emptyList<TitleCard>()
+    var spinAt = -5000L
+    var dockFrom = 4f
+    var dockAt = -5000L
+    var ejectAt = -5000L
+    var ejectItem: CwItem? = null
+    var idleIndex = 0
+    private val idleNext = object : Runnable {
+        override fun run() {
+            if (!idle || !hasWindowFocus() || reduced) return
+            idleIndex = (idleIndex+1) % model.cw.size.coerceAtLeast(1)
+            spinAt = SystemClock.uptimeMillis()
+            invalidate()
+            postDelayed(this,14000L)
+        }
+    }
+    private val launch = Runnable {
+        val item = ejectItem
+        ejectItem = null
+        if (item != null && hasWindowFocus() && isAttachedToWindow) model.launchCw(host,item)
+        invalidate()
+    }
+    private fun cancelLaunch() {
+        removeCallbacks(launch)
+        ejectItem = null
+    }
+    fun dockPosition(now: Long): Float =
+        if (reduced) primary.toFloat() else dockFrom + (primary-dockFrom)*easeOut((now-dockAt)/210f)
     var browsing = false
     private val settle = Runnable {
         browsing = false
@@ -51,15 +80,16 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     private val clock = object : Runnable {
         override fun run() {
             invalidate()
+            extras.schedule()
             postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000)
         }
     }
     val pins get() = model.dock.take(2)
     val shelves get() = if (page == ReelPage.Shows) model.showRows else model.movieRows
-    val cards get() = shelves.getOrNull(row).orEmpty()
+    val cards get() = if (row == 6) box else shelves.getOrNull(row).orEmpty()
     val apps get() = (model.dock + model.apps).distinctBy { it.packageName }
     val keys = ('A'..'Z').map { it.toString() } + "1234567890".map { it.toString() } + listOf("Space", "Delete")
-    val shelvesNames = listOf("Trending Now", "Action & Adventure", "Sci-Fi & Fantasy", "Comedy", "Horror & Thriller", "Drama")
+    val shelvesNames = listOf("Trending Now", "Action & Adventure", "Sci-Fi & Fantasy", "Comedy", "Horror & Thriller", "Drama", "My box set")
 
     init {
         setWillNotDraw(false)
@@ -75,6 +105,8 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         }
         model.onCatalog = {
             if (page == ReelPage.Movies || page == ReelPage.Shows) {
+                refreshBox()
+                extras.schedule()
                 index = cards.indexOfFirst { it.id == card?.id }.coerceAtLeast(0)
                 card = cards.getOrNull(index)
             }
@@ -102,13 +134,23 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         removeCallbacks(sleep)
         removeCallbacks(clock)
         endBrowse()
+        cancelLaunch()
+        extras.cancel()
+        removeCallbacks(idleNext)
         design.dispose()
         super.onDetachedFromWindow()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (hasWindowFocus) poke() else removeCallbacks(sleep)
+        if (hasWindowFocus) {
+            poke()
+            if (idle && !reduced) postDelayed(idleNext,14000L)
+        } else {
+            removeCallbacks(sleep)
+            removeCallbacks(idleNext)
+            cancelLaunch()
+        }
     }
 
     override fun onMemoryTrim() = design.clear()
@@ -123,12 +165,15 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     private fun enterIdle() {
         open(ReelPage.Home)
         idle = true
+        idleIndex = model.cw.indexOfFirst { it.id == selected?.id }.coerceAtLeast(0)
+        if (!reduced) postDelayed(idleNext,14000L)
         lastIdle = SystemClock.uptimeMillis()
         removeCallbacks(sleep)
         invalidate()
     }
 
     override fun wake() {
+        removeCallbacks(idleNext)
         idle = false
         lastIdle = 0
         poke()
@@ -145,7 +190,13 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         return true
     }
 
+    private fun refreshBox() {
+        box = extras.collection(if (page == ReelPage.Shows) "series" else "movie")
+    }
+
     private fun open(next: ReelPage) {
+        cancelLaunch()
+        removeCallbacks(idleNext)
         pressedApp = null
         page = next
         idle = false
@@ -161,7 +212,12 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
             ReelPage.Search -> search("")
             else -> Unit
         }
+        if (page == ReelPage.Shows || page == ReelPage.Movies) {
+            refreshBox()
+            spinAt = opened
+        }
         card = cards.firstOrNull()
+        extras.schedule()
         poke()
         invalidate()
     }
@@ -200,11 +256,21 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     }
 
     private fun homeKey(x: Int, y: Int, ok: Boolean) {
+        val old = primary
+        val start = dockPosition(SystemClock.uptimeMillis())
         if (ok || y != 0) endBrowse()
         val item = selected
         when {
             ok -> when (primary) {
-                0 -> if (item == null) sync() else model.launchCw(host, item)
+                0 -> when {
+                    item == null -> sync()
+                    reduced -> model.launchCw(host,item)
+                    else -> {
+                        ejectItem = item
+                        ejectAt = SystemClock.uptimeMillis()
+                        postDelayed(launch,340L)
+                    }
+                }
                 1 -> if (item == null) sync() else model.launchDetail(host, item)
                 2 -> open(ReelPage.Search)
                 3 -> open(ReelPage.Control)
@@ -227,8 +293,13 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
                 postDelayed(settle, 2400L)
                 selected = items[(pos + x + items.size) % items.size]
                 lastTurn = SystemClock.uptimeMillis()
+                spinAt = lastTurn
                 primary = 0
             }
+        }
+        if (primary>=4 && primary!=old) {
+            dockFrom = if (old<4) primary.toFloat() else start
+            dockAt = SystemClock.uptimeMillis()
         }
     }
 
@@ -271,11 +342,15 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
             return
         }
         if (y != 0) {
-            val next = (row+y).takeIf { it in shelves.indices } ?: return
+            val next = if (row == 0 && y < 0 && box.isNotEmpty()) 6
+                else if (row == 6 && y > 0) 0
+                else (row+y).takeIf { it in shelves.indices || (it == 6 && box.isNotEmpty()) } ?: return
             row = next
             index = 0
         } else index = (index+x).coerceIn(0, cards.lastIndex.coerceAtLeast(0))
         card = cards.getOrNull(index)
+        spinAt = SystemClock.uptimeMillis()
+        extras.schedule()
     }
 
     override fun handleKey(event: KeyEvent): Boolean {
@@ -287,6 +362,12 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         }
         if (event.action != ACTION_DOWN) return false
         val code = event.keyCode
+        if (ejectItem != null) {
+            if (code == KEYCODE_BACK) { cancelLaunch(); invalidate() }
+            return true
+        }
+        val before = page
+        val wasResume = before == ReelPage.Home && primary == 0
         val x = when (code) { KEYCODE_DPAD_LEFT -> -1; KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
         val y = when (code) { KEYCODE_DPAD_UP -> -1; KEYCODE_DPAD_DOWN -> 1; else -> 0 }
         val ok = code == KEYCODE_DPAD_CENTER || code == KEYCODE_ENTER || code == KEYCODE_NUMPAD_ENTER
@@ -303,6 +384,20 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         if ((ok || code == KEYCODE_MENU) && event.repeatCount > 0) return true
         when {
             code == KEYCODE_SEARCH -> open(ReelPage.Search)
+            code == KEYCODE_MENU && (page == ReelPage.Movies || page == ReelPage.Shows) -> {
+                val title = card ?: return true
+                model.toggleWatch(title.id)
+                extras.save(title)
+                refreshBox()
+                if (row == 6) {
+                    if (box.isEmpty()) row = 0
+                    index = index.coerceAtMost(cards.lastIndex.coerceAtLeast(0))
+                    card = cards.getOrNull(index)
+                    extras.schedule()
+                }
+                invalidate()
+                return true
+            }
             code == KEYCODE_MENU && page == ReelPage.Apps -> apps.getOrNull(index)?.let { model.togglePin(it.packageName) }
             code == KEYCODE_MENU && page == ReelPage.Home && selected != null && primary < 2 -> {
                 val chosen = selected ?: return true
@@ -325,7 +420,15 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
                 }
             }
         }
-        if (model.soundsOn && event.repeatCount == 0) model.sounds.play(if(ok) Sounds.SELECT else Sounds.NAV_TICK)
+        if (model.soundsOn && event.repeatCount == 0) {
+            val sound = when {
+                ok && (wasResume || before == ReelPage.Movies || before == ReelPage.Shows) -> "reel_play"
+                ok || before != page -> "reel_open"
+                page == ReelPage.Home && primary >= 4 -> "reel_glide"
+                else -> "reel_tick"
+            }
+            model.sounds.play(sound)
+        }
         poke()
         invalidate()
         return true

@@ -6,7 +6,6 @@ import android.os.SystemClock
 import com.liquidglass.tvlauncher.data.AppEntry
 import com.liquidglass.tvlauncher.logic.*
 import java.util.concurrent.Executors
-import kotlin.math.max
 
 /** Resolve only visible assets. Abandon queued work when the remote has moved on. */
 internal class ReelArt(private val view: ReelView) {
@@ -79,18 +78,16 @@ internal class ReelArt(private val view: ReelView) {
 
     private fun sample(b: Bitmap): Int {
         val hsv = FloatArray(3)
-        var score = 0f
-        var best = Color.rgb(168,215,249)
-        for (i in 1..9) for (j in 1..9) {
-            Color.colorToHSV(b.getPixel(b.width*i/10,b.height*j/10), hsv)
-            val s = hsv[1] * hsv[2]
-            if (s > score && hsv[2] > .33f) {
-                score = s
-                hsv[1] = max(.18f, hsv[1] * .44f)
-                hsv[2] = 1f
-                best = Color.HSVToColor(hsv)
-            }
+        val weights = FloatArray(24)
+        for (i in 1..15) for (j in 1..15) {
+            Color.colorToHSV(b.getPixel(b.width*i/16,b.height*j/16), hsv)
+            if(hsv[2] < .11f || hsv[1] < .11f) continue
+            val bin = ((hsv[0]+7.5f)/15f).toInt()%24
+            val weight = if(hsv[0] in 147f..257f) 2.4f else 1f
+            weights[bin] += weight * hsv[1] * (1f-kotlin.math.abs(hsv[2]-.58f))
         }
-        return best
+        val best = weights.indices.maxBy { weights[it]+.5f*(weights[(it+23)%24]+weights[(it+1)%24]) }
+        return if(weights[best]<.1f) Color.rgb(168,215,249)
+            else Color.HSVToColor(floatArrayOf(best*15f,.38f,1f))
     }
 }

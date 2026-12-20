@@ -1,5 +1,6 @@
 package com.liquidglass.tvlauncher
 
+import com.liquidglass.tvlauncher.logic.asTitle
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.KeyEvent
@@ -108,5 +109,32 @@ class ReelTest {
         v.press(KEYCODE_DPAD_LEFT,KEYCODE_DPAD_DOWN)
         assertFalse(v.browsing)
         assertEquals(4,v.primary)
+    }
+
+    @Test fun backCancelsPendingEject() {
+        val v = launch()
+        v.reduced = false
+        v.press(KEYCODE_DPAD_RIGHT,KEYCODE_DPAD_CENTER)
+        assertNotNull(v.ejectItem)
+        val chosen = v.ejectItem
+        v.model.cw = emptyList()
+        v.model.onContinue?.invoke()
+        assertSame(chosen,v.ejectItem)
+        v.press(KEYCODE_BACK)
+        assertNull(v.ejectItem)
+    }
+
+    @Test fun boxSetReturnsToMoviesAfterRemovingLastTitle() {
+        val v = launch()
+        v.model.movieRows = listOf(Catalog.starterRow.take(2).map { it.asTitle("movie") })
+        v.press(KEYCODE_DPAD_DOWN,KEYCODE_DPAD_RIGHT,KEYCODE_DPAD_RIGHT,KEYCODE_DPAD_CENTER)
+        val saved = v.card
+        assertNotNull(saved)
+        v.press(KEYCODE_MENU,KEYCODE_DPAD_UP)
+        assertEquals(6,v.row)
+        assertEquals(saved,v.card)
+        v.press(KEYCODE_MENU)
+        assertEquals(0,v.row)
+        assertTrue(v.box.isEmpty())
     }
 }

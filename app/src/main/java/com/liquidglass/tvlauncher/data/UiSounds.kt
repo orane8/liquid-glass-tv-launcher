@@ -27,6 +27,10 @@ class UiSounds(context: Context) {
     var enabled: Boolean = true
 
     fun load() {
+        ids["reel_tick"] = pool.load(app, R.raw.reel_tick, 1)
+        ids["reel_glide"] = pool.load(app, R.raw.reel_glide, 1)
+        ids["reel_open"] = pool.load(app, R.raw.reel_open, 1)
+        ids["reel_play"] = pool.load(app, R.raw.reel_play, 1)
         Sounds.all.forEach { name ->
             val res = resId(name)
             if (res != 0) ids[name] = pool.load(app, res, 1)
