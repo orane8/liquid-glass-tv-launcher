@@ -56,12 +56,12 @@ import android.text.format.DateFormat
 import java.util.Calendar
 import java.util.Locale
 
-class ShellView(context: Activity, private val controller: Controller) : FrameLayout(context) {
+class ShellView(context: Activity, private val controller: Controller) : LauncherShell(context) {
     enum class Page { Home, Movies, Shows, Apps }
 
     var page: Page = Page.Home
         private set
-    var idle: Boolean = false
+    override var idle: Boolean = false
         private set
 
     private val activity = context
@@ -819,13 +819,13 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
         }
     }
 
-    fun poke() {
+    override fun poke() {
         handler.removeCallbacks(idleRunnable)
         val delay = controller.timeout.millis ?: return
         handler.postDelayed(idleRunnable, delay)
     }
 
-    fun handleKey(event: KeyEvent): Boolean {
+    override fun handleKey(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
         pauseRotation()
         if (event.keyCode == KeyEvent.KEYCODE_MENU) {
@@ -847,7 +847,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
         return routeDpad(event.keyCode)
     }
 
-    fun consumeBack(): Boolean {
+    override fun consumeBack(): Boolean {
         if (page == Page.Movies || page == Page.Shows) {
             val strips = activeStrips()
             val firstCount = strips.firstOrNull()?.adapter?.itemCount ?: 0
@@ -882,14 +882,14 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
         return false
     }
 
-    fun isNav(view: View): Boolean = view in navButtons
+    override fun isNav(view: View): Boolean = view in navButtons
 
-    fun focusNav() {
+    override fun focusNav() {
         show(Page.Home)
         navButtons.firstOrNull()?.requestFocus()
     }
 
-    fun wake() {
+    override fun wake() {
         if (!idle) return
         idle = false
         idleLayer.visibility = GONE
@@ -979,7 +979,7 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
         controller.trimCatalogImages()
     }
 
-    fun onMemoryTrim() {
+    override fun onMemoryTrim() {
         paintCw()
         if (page == Page.Movies || page == Page.Shows) paintHub()
     }

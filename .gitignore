@@ -8,3 +8,7 @@ captures/
 *.apk
 *.aab
 .DS_Store
+
+*.keystore
+*.jks
+*.p12

@@ -14,17 +14,21 @@ import com.liquidglass.tvlauncher.logic.READ_TV_LISTINGS
 import com.liquidglass.tvlauncher.logic.syncDialogMessage
 import com.liquidglass.tvlauncher.session.Controller
 import com.liquidglass.tvlauncher.ui.ShellView
+import com.liquidglass.tvlauncher.ui.LauncherShell
+import com.liquidglass.tvlauncher.ui.ReelView
 import com.liquidglass.tvlauncher.ui.soundsArmed
 
 class MainActivity : Activity() {
     private lateinit var controller: Controller
-    private lateinit var shell: ShellView
+    private lateinit var shell: LauncherShell
     private var lastBack = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         controller = Controller(applicationContext)
-        shell = ShellView(this, controller)
+        shell = if (getSharedPreferences("liquid_glass", MODE_PRIVATE).getBoolean("classic", false)) {
+            ShellView(this, controller)
+        } else ReelView(this, controller)
         setContentView(shell)
         val splash = android.widget.ImageView(this).apply {
             setImageResource(com.liquidglass.tvlauncher.R.drawable.lumen_splash)
@@ -49,6 +53,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) shell.focusNav()
     }
 
     override fun onResume() {

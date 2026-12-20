@@ -48,6 +48,9 @@ class HubLayoutTest {
     @Test
     @Config(sdk = [30], qualifiers = "w960dp-h540dp-land-xhdpi")
     fun homeFits1080pWithoutVerticalScroll() {
+        // Exercise the existing Classic layout, which remains selectable.
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("liquid_glass", 0).edit().putBoolean("classic", true).commit()
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().get()
         val shell = activityField<ShellView>(activity, "shell")
         val controller = activityField<Controller>(activity, "controller")
@@ -156,6 +159,9 @@ class HubLayoutTest {
     }
 
     private fun walk(sdk: Int) {
+        // Exercise the existing Classic layout, which remains selectable.
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("liquid_glass", 0).edit().putBoolean("classic", true).commit()
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().get()
         val shell = activityField<ShellView>(activity, "shell")
         val controller = activityField<Controller>(activity, "controller")
@@ -180,7 +186,7 @@ class HubLayoutTest {
         val dialog = showControlCenter(activity, shell, controller, {}, {}, {}, {})
         assertTrue(dialog.isShowing)
         assertTrue(findContaining(dialog.window?.decorView ?: shell, "Check Now") != null)
-        assertTrue(findContaining(dialog.window?.decorView ?: shell, "Lumen v2.1.2") != null)
+        assertTrue(findContaining(dialog.window?.decorView ?: shell, "Lumen v${BuildConfig.VERSION_NAME}") != null)
         assertTrue(findContaining(dialog.window?.decorView ?: shell, "Scenic 4K") != null)
         assertTrue(findContaining(dialog.window?.decorView ?: shell, "Check for Updates") != null)
         assertTrue(findContaining(dialog.window?.decorView ?: shell, "Check Now") != null)
@@ -195,6 +201,9 @@ class HubLayoutTest {
 
     @Test
     fun upNextDownStaysInTheQueueAndKeepsCardOrder() {
+        // Exercise the existing Classic layout, which remains selectable.
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("liquid_glass", 0).edit().putBoolean("classic", true).commit()
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().get()
         val shell = activityField<ShellView>(activity, "shell")
         measure(shell)

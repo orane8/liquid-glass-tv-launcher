@@ -326,7 +326,7 @@ fun showControlCenter(
             setPadding(activity.dp(12), activity.dp(10), activity.dp(10), activity.dp(10))
         }
         system.addView(TextView(activity).apply {
-            text = "Check for Updates\nLumen v${BuildConfig.VERSION_NAME}  ·  Up to date"
+            text = "Check for Updates\nLumen v${BuildConfig.VERSION_NAME}"
             styleBody(13f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
@@ -340,6 +340,11 @@ fun showControlCenter(
         }
         system.addView(check)
         body.addView(system)
+        body.addView(rowButton(activity, if (host is ShellView) "Switch to Reel" else "Switch to Classic") {
+            activity.getSharedPreferences("liquid_glass", 0).edit().putBoolean("classic", host !is ShellView).apply()
+            owner.dismiss()
+            activity.recreate()
+        })
         panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(panel)
         panel.translationX = activity.dp(80).toFloat()
@@ -351,6 +356,10 @@ fun showControlCenter(
 }
 
 fun showUpdateDialog(activity: Activity, host: ViewGroup, controller: Controller) {
+    if (BuildConfig.BUILD_TYPE == "preview") {
+        android.widget.Toast.makeText(activity, "Use the installed Lumen launcher to check for updates.", android.widget.Toast.LENGTH_LONG).show()
+        return
+    }
     controller.sounds.play(Sounds.DRAWER_OPEN)
     showModal(activity, host, activity.currentFocus) { owner ->
         val root = FrameLayout(activity).apply { setBackgroundColor(SCRIM) }
@@ -874,7 +883,7 @@ private class SearchAdapter(
         androidx.recyclerview.widget.RecyclerView.ViewHolder(row)
 }
 
-private fun launchKnownTitle(activity: Activity, controller: Controller, hit: com.liquidglass.tvlauncher.logic.SearchHit.TitleHit) {
+internal fun launchKnownTitle(activity: Activity, controller: Controller, hit: com.liquidglass.tvlauncher.logic.SearchHit.TitleHit) {
     val card = controller.findTitle(hit.id) ?: com.liquidglass.tvlauncher.logic.TitleCard(
         id = hit.id,
         name = hit.name,

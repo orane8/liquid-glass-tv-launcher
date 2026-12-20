@@ -47,6 +47,9 @@ class StartupTest {
                 .putString("cinemeta_movie", """{"metas":[{"name":"Old"}]}""")
                 .commit()
         }
+        // Exercise the existing Classic layout, which remains selectable.
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("liquid_glass", 0).edit().putBoolean("classic", true).commit()
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().get()
         val shell = activityField<ShellView>(activity, "shell")
         val controller = activityField<Controller>(activity, "controller")

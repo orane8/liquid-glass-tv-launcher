@@ -12,16 +12,21 @@ android {
         applicationId = "com.liquidglass.tvlauncher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "2.1.2"
+        versionCode = 19
+        versionName = "3.0.0"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
     }
 
     buildTypes {
-        release {
+        create("preview") {
+            applicationIdSuffix = ".reelpreview"
+            versionNameSuffix = "-preview"
             signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+        release {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
