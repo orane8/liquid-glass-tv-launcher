@@ -28,7 +28,13 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     var hits = emptyList<SearchHit>()
     var reduced = prefs.getBoolean("reduced", false)
     var arc = prefs.getBoolean("arc", true)
-    var dim = prefs.getBoolean("dim", false)
+    var light = prefs.getInt("light",if(prefs.getBoolean("dim",false)) 45 else 90)
+    var cinematic = prefs.getBoolean("cinematic", true)
+    val panel = ReelPanel(this)
+    var switchedAt = -1000L
+    var switched = -1
+    var direction = 1
+    val launchMs = 690L
     var wallpaper = prefs.getInt("wall", -1)
     var lastTurn = 0L
     var lastIdle = 0L
@@ -118,6 +124,7 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
             invalidate()
         }
         model.onToast = { Toast.makeText(host, it, Toast.LENGTH_SHORT).show() }
+        model.onAudio = { if(page==ReelPage.Control) invalidate() }
         model.onWeather = { invalidate() }
         model.onTheme = { poke(); invalidate() }
         navSound = { if (model.soundsOn) model.sounds.play(it) }
@@ -135,6 +142,7 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         removeCallbacks(clock)
         endBrowse()
         cancelLaunch()
+        panel.stop()
         extras.cancel()
         removeCallbacks(idleNext)
         design.dispose()
@@ -144,9 +152,11 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus) {
+            if(page==ReelPage.Control) panel.start()
             poke()
             if (idle && !reduced) postDelayed(idleNext,14000L)
         } else {
+            panel.stop()
             removeCallbacks(sleep)
             removeCallbacks(idleNext)
             cancelLaunch()
@@ -180,12 +190,16 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         invalidate()
     }
 
+    private fun cue(name:String) { if(model.soundsOn) model.sounds.play("reel_"+name) }
+
     override fun consumeBack(): Boolean {
+        if(ejectItem!=null) { cancelLaunch(); cue("back"); invalidate(); return true }
         when {
             page == ReelPage.Search && result >= 0 -> result = -1
             page != ReelPage.Home || primary != 0 -> focusNav()
             else -> return false
         }
+        cue("back")
         invalidate()
         return true
     }
@@ -198,7 +212,9 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         cancelLaunch()
         removeCallbacks(idleNext)
         pressedApp = null
+        panel.stop()
         page = next
+        if(next==ReelPage.Control) panel.start()
         idle = false
         primary = 0
         index = 0
@@ -264,11 +280,11 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
             ok -> when (primary) {
                 0 -> when {
                     item == null -> sync()
-                    reduced -> model.launchCw(host,item)
+                    reduced || !cinematic -> model.launchCw(host,item)
                     else -> {
                         ejectItem = item
                         ejectAt = SystemClock.uptimeMillis()
-                        postDelayed(launch,340L)
+                        postDelayed(launch,launchMs)
                     }
                 }
                 1 -> if (item == null) sync() else model.launchDetail(host, item)
@@ -293,6 +309,7 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
                 postDelayed(settle, 2400L)
                 selected = items[(pos + x + items.size) % items.size]
                 lastTurn = SystemClock.uptimeMillis()
+                direction = x
                 spinAt = lastTurn
                 primary = 0
             }
@@ -307,18 +324,47 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
 
     private fun control(x: Int, y: Int, ok: Boolean) {
         if (!ok) {
+            if(x!=0 && index in 12..13) {
+                if(index==12) {
+                    light = (light+x*5).coerceIn(15,100)
+                    prefs.edit().putInt("light",light).apply()
+                } else panel.adjust(x)
+                return
+            }
             index = when {
-                y > 0 -> when (index) { in 0..2 -> index + 3; in 3..6 -> 7; else -> (index+1).coerceAtMost(11) }
-                y < 0 -> when (index) { in 0..2 -> index; in 3..6 -> (index-3).coerceAtMost(2); 7 -> 3 + wallpaper.coerceAtLeast(0); else -> index-1 }
+                y > 0 -> when (index) {
+                    14 -> 15
+                    15 -> 15
+                    in 0..2 -> 12
+                    12 -> 13
+                    13 -> 3 + wallpaper.coerceIn(0,3)
+                    in 3..6 -> 7
+                    else -> (index+1).coerceAtMost(11)
+                }
+                y < 0 -> when (index) {
+                    14,15 -> 14
+                    in 0..2 -> index
+                    12 -> 0
+                    13 -> 12
+                    in 3..6 -> 13
+                    7 -> 3 + wallpaper.coerceIn(0,3)
+                    else -> index-1
+                }
+                index>=14 -> if(x>0) 0 else index
+                x<0 && index in listOf(0,3,7,8,9,10,11) -> 14
                 index < 3 -> (index+x).coerceIn(0,2)
                 index < 7 -> (index+x).coerceIn(3,6)
                 else -> index
             }
             return
         }
+        switched = index
+        switchedAt = SystemClock.uptimeMillis()
         when (index) {
-            0 -> dim = !dim
+            0 -> cinematic = !cinematic
             1 -> arc = !arc
+            14 -> panel.bluetooth()
+            15 -> panel.mediaSettings()
             2 -> enterIdle()
             in 3..6 -> wallpaper = if (wallpaper == index-3) -1 else index-3
             7 -> reduced = !reduced
@@ -329,7 +375,7 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
                 { Intents.openBluetooth(host) }, { Intents.openSettings(host) })
         }
         prefs.edit().putInt("wall", wallpaper).putBoolean("arc", arc)
-            .putBoolean("dim", dim).putBoolean("reduced", reduced).apply()
+            .putBoolean("cinematic", cinematic).putBoolean("reduced", reduced).apply()
     }
 
     private fun browse(x: Int, y: Int, ok: Boolean) {
@@ -363,9 +409,10 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         if (event.action != ACTION_DOWN) return false
         val code = event.keyCode
         if (ejectItem != null) {
-            if (code == KEYCODE_BACK) { cancelLaunch(); invalidate() }
+            if (code == KEYCODE_BACK) consumeBack()
             return true
         }
+        val previous = selected?.id
         val before = page
         val wasResume = before == ReelPage.Home && primary == 0
         val x = when (code) { KEYCODE_DPAD_LEFT -> -1; KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
@@ -422,8 +469,11 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         }
         if (model.soundsOn && event.repeatCount == 0) {
             val sound = when {
+                ok && before==ReelPage.Home && page==ReelPage.Home && primary>=4 -> "reel_select"
                 ok && (wasResume || before == ReelPage.Movies || before == ReelPage.Shows) -> "reel_play"
-                ok || before != page -> "reel_open"
+                before!=page -> "reel_open"
+                previous != selected?.id || (before in listOf(ReelPage.Movies,ReelPage.Shows) && x!=0) -> "reel_sweep"
+                ok -> "reel_select"
                 page == ReelPage.Home && primary >= 4 -> "reel_glide"
                 else -> "reel_tick"
             }

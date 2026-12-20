@@ -28,6 +28,9 @@ class UiSounds(context: Context) {
 
     fun load() {
         ids["reel_tick"] = pool.load(app, R.raw.reel_tick, 1)
+        ids["reel_back"] = pool.load(app,R.raw.reel_back,1)
+        ids["reel_sweep"] = pool.load(app,R.raw.reel_sweep,1)
+        ids["reel_select"] = pool.load(app,R.raw.reel_select,1)
         ids["reel_glide"] = pool.load(app, R.raw.reel_glide, 1)
         ids["reel_open"] = pool.load(app, R.raw.reel_open, 1)
         ids["reel_play"] = pool.load(app, R.raw.reel_play, 1)

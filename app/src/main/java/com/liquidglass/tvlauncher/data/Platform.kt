@@ -150,9 +150,9 @@ class AudioMonitor(
 
 fun readNowPlaying(context: Context): NowPlaying? {
     val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-    val sessions = manager.getActiveSessions(null)
+    val sessions = manager.getActiveSessions(android.content.ComponentName(context, ReelMediaAccess::class.java))
     val controller = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-        ?: sessions.firstOrNull()
+        ?: sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
         ?: return null
     val description = controller.metadata?.description ?: return null
     val title = description.title?.toString()?.takeIf { it.isNotBlank() } ?: return null
@@ -308,3 +308,6 @@ fun safeUri(value: String): Uri? = try {
 } catch (_: Exception) {
     null
 }
+
+// Android uses the enabled component to authorize media sessions. No notification callbacks.
+class ReelMediaAccess : android.service.notification.NotificationListenerService()

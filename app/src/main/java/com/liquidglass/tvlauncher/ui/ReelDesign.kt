@@ -25,10 +25,23 @@ internal class ReelDesign(private val v: ReelView) {
     private val wallpapers = intArrayOf(R.drawable.lumen_scenic,R.drawable.wp_city,R.drawable.wp_nature,R.drawable.wp_space)
     private val names = listOf("Scenic","City","Nature","Space")
     private val shine = SweepGradient(0f,0f,intArrayOf(
-        0xff0b0f16.toInt(),0xff35404c.toInt(),0xff9a887c.toInt(),0xff30303f.toInt(),
-        0xff0c1017.toInt(),0xff2c3641.toInt(),0xff121620.toInt(),0xff658190.toInt(),
-        0xff786d81.toInt(),0xff0b0f16.toInt()
-    ),floatArrayOf(0f,.08f,.13f,.16f,.26f,.5f,.74f,.858f,.879f,1f))
+        0xff16202e.toInt(),0xff394656.toInt(),0xff889aac.toInt(),0xffdccada.toInt(),
+        0xffc18a80.toInt(),0xff677878.toInt(),0xff445065.toInt(),0xff141b26.toInt(),
+        0xff090e17.toInt(),0xff647f95.toInt(),0xffb6cccd.toInt(),0xff37384c.toInt(),
+        0xff0f1520.toInt(),0xff2a3447.toInt(),0xff6376a2.toInt(),0xff74becb.toInt(),
+        0xffc7e3d2.toInt(),0xffc1a193.toInt(),0xff8b7497.toInt(),0xff394562.toInt(),0xff16202e.toInt()
+    ),floatArrayOf(0f,.052f,.088f,.099f,.108f,.122f,.135f,.22f,.34f,.53f,.568f,.59f,.69f,.79f,.825f,.837f,.848f,.857f,.866f,.89f,1f))
+    private val hub = RadialGradient(0f,0f,104f,intArrayOf(0,0,0x99ffffff.toInt(),0x55030d18,0x55344257,0x99f5fcff.toInt(),0xdd09111c.toInt(),0xee0f1525.toInt()),floatArrayOf(0f,.19f,.2f,.25f,.52f,.535f,.57f,1f),Shader.TileMode.CLAMP)
+    private val discMask = Path().apply {
+        fillType=Path.FillType.EVEN_ODD
+        addCircle(0f,0f,310f,Path.Direction.CW)
+        addCircle(0f,0f,100f,Path.Direction.CW)
+    }
+    private var scene: Bitmap? = null
+    private var oldScene: Bitmap? = null
+    private var sceneAt = -1000L
+    private val ejectTime get() = if(v.ejectItem==null) 0f else
+        ((SystemClock.uptimeMillis()-v.ejectAt)/v.launchMs.toFloat()).coerceIn(0f,1f)
     private fun alpha(color: Int, a: Int) = (color and 0xffffff) or (a shl 24)
     private val current get() = v.ejectItem ?: (if(v.idle) m.cw.getOrNull(v.idleIndex) else null) ?: v.selected
     private var tint = 0
@@ -36,7 +49,7 @@ internal class ReelDesign(private val v: ReelView) {
     private var changed = -1000L
     private var frost: Bitmap? = null
     private var frostId = -1
-    fun clear() { frost = null; frostId = -1; art.clear() }
+    fun clear() { scene=null; oldScene=null; frost = null; frostId = -1; art.clear() }
 
     private fun spin(): Float {
         if (v.reduced) return 1f
@@ -67,11 +80,26 @@ internal class ReelDesign(private val v: ReelView) {
         if(mix<1) v.postInvalidateOnAnimation()
         val hue = android.animation.ArgbEvaluator().evaluate(mix,lastTint,tint) as Int
         val custom = v.wallpaper in wallpapers.indices
-        val scene = if(custom) art.local(wallpapers[v.wallpaper],true)
+        val incoming = if(custom) art.local(wallpapers[v.wallpaper],true)
             else item?.let { art.backdrop(it.backgroundUri,it.imdbId) }
         val drift = if(v.idle && !v.reduced) ((now-max(v.lastIdle,v.spinAt))/14000f).coerceIn(0f,1f) else 0f
         if(v.idle && !v.reduced && drift<1f) v.postInvalidateDelayed(50L)
-        image(scene,-110f*drift,-45f*drift,1920f+160f*drift,1080f+90f*drift)
+        if(custom && v.ejectItem!=null) item?.let { art.backdrop(it.backgroundUri,it.imdbId) }
+        if(incoming!==scene) {
+            if(scene!=null) oldScene=scene
+            scene=incoming
+            sceneAt=now
+        }
+        val blend=if(v.reduced || (scene==null && oldScene==null)) 1f else easeOut((now-sceneAt)/520f)
+        val offset=if(v.reduced || !v.browsing) 0f else 46*v.direction*(1-easeOut((now-v.lastTurn)/620f))
+        if(blend<1f || offset!=0f) v.postInvalidateOnAnimation()
+        if(blend<1f) oldScene?.let {
+            drawBitmap(it,null,RectF(-45f,0f,1965f,1080f),paint(alpha(white,if(scene==null) ((1-blend)*255).toInt() else 255)))
+        } else oldScene=null
+        scene?.let {
+            drawBitmap(it,null,RectF(-46f+offset-110*drift,-26f-45*drift,1966f+offset+50*drift,1106f+45*drift),
+                paint(alpha(white,if(oldScene==null) 255 else (255*blend).toInt())))
+        }
         val shade = LinearGradient(0f,0f,1910f,0f,intArrayOf(alpha(black,247),alpha(black,234),alpha(black,103),alpha(black,113)),floatArrayOf(0f,.39f,.7f,1f),Shader.TileMode.CLAMP)
         drawPaint(paint(Color.WHITE,0f,shade))
         val floor = LinearGradient(0f,0f,0f,1080f,intArrayOf(alpha(black,168),0,0,alpha(black,225)),floatArrayOf(0f,.3f,.62f,1f),Shader.TileMode.CLAMP)
@@ -79,7 +107,8 @@ internal class ReelDesign(private val v: ReelView) {
         wash(1380f,526f,1130f,alpha(hue,if(custom) 85 else 148))
         wash(220f,1140f,810f,alpha(hue,90))
         wash(120f,-40f,635f,alpha(hue,53))
-        if(v.dim) drawColor(0x88040910.toInt())
+        wash(1430f,1002f,490f,alpha(hue,65))
+        drawColor(alpha(black,(100-v.light)*2))
     }
     fun dispose() = art.dispose()
 
@@ -147,20 +176,26 @@ internal class ReelDesign(private val v: ReelView) {
         translate(cx,cy)
         scale(r/310f,r/310f)
         save()
-        val angle = spin()*360f
+        val spin = spin()
+        val angle = spin*360f + 2.6f*sin(PI*((SystemClock.uptimeMillis()-v.spinAt-830L)/350f).coerceIn(0f,1f)).toFloat()*(if(v.reduced) 0 else 1) + 760*ejectTime*ejectTime
         rotate(angle)
-        drawCircle(0f,0f,310f,paint(Color.WHITE,0f,shine))
+        drawPath(discMask,paint(Color.WHITE,0f,shine))
         restore()
-        for (i in 104..303 step 4) drawCircle(0f,0f,i.toFloat(),paint(0x16ffffff,1f))
-        drawCircle(0f,0f,309f,paint(0x88ffffff.toInt(),2f))
-        drawCircle(0f,0f,301f,paint(black,7f))
-        drawCircle(0f,0f,101f,paint(black))
-        drawCircle(0f,0f,96f,paint(0x44ffffff,2f))
-        drawCircle(0f,0f,27f,paint(0x55ffffff,7f))
+        for (i in 104..303 step 6) drawCircle(0f,0f,i.toFloat(),paint(0x1fffffff,1f))
+        drawCircle(0f,0f,309f,paint(0xaaffffff.toInt(),2f))
+        drawCircle(0f,0f,304f,paint(black,5f))
+        drawCircle(0f,0f,298f,paint(alpha(accent,175),1.7f))
+        drawCircle(0f,0f,102f,paint(white,0f,hub))
+        drawCircle(0f,0f,98f,paint(0x88ffffff.toInt(),1.6f))
         save()
         rotate(angle)
-        for (i in 0..2) drawArc(-74f,-74f,74f,74f,120f*i,75f,false,paint(alpha(accent,160),4f))
-        drawCircle(62f,0f,7f,paint(accent))
+        for(i in 0..27) {
+            drawLine(0f,-89f,0f,if(i%4==0) -75f else -82f,paint(alpha(accent,175),if(i%3==0) 3f else 1f))
+            rotate(2.8f)
+        }
+        rotate(-78.4f)
+        drawArc(-78f,-78f,78f,78f,10f,126f,false,paint(alpha(accent,160),2f))
+        drawCircle(78f,0f,4f,paint(white))
         restore()
         if(v.arc && fraction>0) {
             val degrees = 160f*fraction.coerceIn(0f,1f)
@@ -184,9 +219,26 @@ internal class ReelDesign(private val v: ReelView) {
         accent = art.accent(current)
         drawColor(black)
         if (v.page==ReelPage.Home || v.page==ReelPage.Control) lighting()
-        else wash(1410f,458f,910f,alpha(accent,if(v.dim) 33 else 107))
+        else wash(1410f,458f,910f,alpha(accent,v.light))
         when(v.page) {
-            ReelPage.Home -> home()
+            ReelPage.Home -> {
+                home()
+                val expand = easeOut((ejectTime-.49f)/.48f)
+                if(expand>0) {
+                    val w=640f+1280f*expand
+                    val h=w*9/16
+                    val left=1200f*(1-expand)
+                    val top=350f*(1-expand)
+                    val frame=RectF(left,top,left+w,top+h)
+                    val radius=130f*(1-expand)
+                    save()
+                    clipPath(Path().apply { addRoundRect(frame,radius,radius,Path.Direction.CW) })
+                    val b=if(v.wallpaper<0) scene else current?.let { art.backdrop(it.backgroundUri,it.imdbId) }
+                    if(b!=null) drawBitmap(b,null,frame,paint(alpha(white,(255*expand).toInt())))
+                    else drawColor(alpha(black,(255*expand).toInt()))
+                    restore()
+                }
+            }
             ReelPage.Control -> { home(); control() }
             ReelPage.Movies,ReelPage.Shows -> shelf()
             ReelPage.Search -> search()
@@ -209,20 +261,23 @@ internal class ReelDesign(private val v: ReelView) {
             accent = art.accent(item)
             val items = m.cw
             val pos = items.indexOfFirst { it.id == item.id }
-            if (pos >= 0 && items.size > 1 && t == 1f && !v.browsing) {
+            if (pos >= 0 && items.size > 1 && t == 1f && (!v.browsing || now-v.lastTurn>360L)) {
                 for (step in listOf(1,-1)) {
                     val next = items[(pos+step+items.size)%items.size]
                     art.cover(next.posterUri,next.imdbId)
+                    if(step==v.direction && v.wallpaper<0 && !v.idle && v.ejectItem==null)
+                        art.backdrop(next.backgroundUri,next.imdbId)
                 }
             }
         }
         save()
         scale(1+.06f*idle,1+.06f*idle,1390f,540f)
-        val eject = if(v.ejectItem==null) 0f else easeOut((now-v.ejectAt)/340f)
-        if(v.ejectItem!=null && eject<1) v.postInvalidateOnAnimation()
+        val eject = if(v.ejectItem==null) 0f else easeOut(ejectTime/.57f)
+        if(v.ejectItem!=null && ejectTime<1) v.postInvalidateOnAnimation()
         disc(1470f-turn*120+81*eject,536f,310f+14*eject,item?.progress ?: 0f)
-        val left=1007f+turn*44-110*eject
+        val left=1007f+turn*44-98*eject
         val w=462f-turn*30
+        scale(1-.23f*eject,1-.23f*eject,left+w/2,536f)
         sleeve(bitmap,title,left,192f,w,688f)
         val phase = (now-v.spinAt)/900f
         if(!v.reduced && phase in 0f..1f) {
@@ -276,24 +331,39 @@ internal class ReelDesign(private val v: ReelView) {
             drawLine(752f,718f,758f,721f,paint(accent,2f))
             text("Ends ${clock.format(end)}",778f,727f,24f,212f,muted)
         }
-        if(p>=4) {
-            val x = 169f+157*(v.dockPosition(now)-4)
-            if(!v.reduced && now-v.dockAt<210) v.postInvalidateOnAnimation()
-            wash(x,874f,122f,alpha(accent,110))
-            val marker = Path().apply {
-                moveTo(x-50,838f); cubicTo(x-12,838f,x-16,858f,x,858f)
-                cubicTo(x+16,858f,x+12,838f,x+50,838f)
-                quadTo(x,828f,x-50,838f); close()
-            }
-            drawPath(marker,paint(Color.WHITE,0f,LinearGradient(x,833f,x,858f,white,accent,Shader.TileMode.CLAMP)))
-            drawPath(marker,paint(white,1.6f))
-            box(x-46,868f,92f,84f,28f,accent,2.5f)
-        }
+        if(v.page==ReelPage.Control) return
         val pins = v.pins
+        val endX = 169f+157*(pins.size+2)+85
+        val rail = LinearGradient(0f,846f,0f,1016f,intArrayOf(0x48ffffff,0x17ffffff,0x0dffffff,0x25ffffff),floatArrayOf(0f,.09f,.78f,1f),Shader.TileMode.CLAMP)
+        box(86f,854f,endX-86,172f,56f,0x48020a13)
+        drawRoundRect(84f,846f,endX,1016f,56f,56f,paint(white,0f,rail))
+        box(84f,846f,endX-84,170f,56f,0x66ffffff,1.6f)
+        if(pins.size==2) drawLine(405f,877f,405f,980f,paint(0x35ffffff,1.5f))
+        val markerX=169f+157*(v.dockPosition(now)-4)
+        if(p>=4) {
+            if(!v.reduced && now-v.dockAt<260) v.postInvalidateOnAnimation()
+            val stretch=if(v.reduced) 0f else sin(PI*((now-v.dockAt)/235f).coerceIn(0f,1f)).toFloat()*29
+            wash(markerX,944f,117f,alpha(accent,115))
+            save()
+            translate(markerX,1014f)
+            scale(1+stretch/44f,1f)
+            val marker=Path().apply {
+                moveTo(-51f,1f); cubicTo(-13f,1f,-15f,-13f,0f,-13f)
+                cubicTo(15f,-13f,13f,1f,51f,1f)
+                quadTo(0f,10f,-51f,1f); close()
+            }
+            drawPath(marker,paint(white,0f,LinearGradient(0f,-13f,0f,6f,white,accent,Shader.TileMode.CLAMP)))
+            drawPath(marker,paint(white,1f))
+            restore()
+        }
         (pins.map { it.label }+listOf("Movies","Shows","All apps")).forEachIndexed { i,label ->
             val x = 169f+157*i
             val on = p==4+i
             val fg = if(on) black else white
+            val lift = if(p<4) 0f else (1-abs(x-markerX)/157).coerceIn(0f,1f)
+            save()
+            translate(0f,-12*lift)
+            scale(1+.13f*lift,1+.13f*lift,x,911f)
             box(x-41,873f,82f,74f,23f,if(on) white else 0x19ffffff)
             box(x-41,873f,82f,74f,23f,0x33ffffff,1f)
             val entry = pins.getOrNull(i)
@@ -306,7 +376,8 @@ internal class ReelDesign(private val v: ReelView) {
                     else drawLine(x-9,929f,x+9,929f,paint(fg,3f))
                 }
             }
-            text(label,x,986f,23f,146f,white,true,true)
+            restore()
+            text(label,x,981f,23f,146f,white,true,true)
         }
         val pos = m.cw.indexOfFirst { it.id==item?.id }.coerceAtLeast(0)
         if (v.browsing && m.cw.size > 1) {
@@ -467,9 +538,10 @@ internal class ReelDesign(private val v: ReelView) {
     private fun Canvas.control() {
         val t=if(v.reduced) 1f else ((SystemClock.uptimeMillis()-v.opened)/240f).coerceIn(0f,1f)
         if(t<1f) v.postInvalidateOnAnimation()
-        drawColor(0x66000000)
+        drawColor(alpha(black,(t*118).toInt()))
         save()
-        translate(160f*(1-t)*(1-t),0f)
+        translate(68f*(1-t)*(1-t),0f)
+        scale(.965f+.035f*easeOut(t),.965f+.035f*easeOut(t),1477f,540f)
         val cover = art.cover(current?.posterUri,current?.imdbId)
         if (cover==null) { frost=null; frostId=-1 }
         if (cover!=null && frostId!=cover.generationId) {
@@ -482,6 +554,11 @@ internal class ReelDesign(private val v: ReelView) {
         save()
         clipPath(Path().apply { addRoundRect(rect,60f,60f,Path.Direction.CW) })
         image(frost,1080f,45f,795f,990f)
+        // Refract the low-resolution color layer around the bevel. Keep text sharp.
+        save()
+        clipOutPath(Path().apply { addRoundRect(RectF(1093f,58f,1862f,1022f),48f,48f,Path.Direction.CW) })
+        image(frost,1020f,-110f,940f,1250f)
+        restore()
         drawColor(0xb508101e.toInt())
         wash(1170f,85f,648f,alpha(accent,91))
         wash(1875f,964f,460f,alpha(accent,50))
@@ -502,37 +579,91 @@ internal class ReelDesign(private val v: ReelView) {
         }
         text("Control Center",1134f,146f,49f,590f,white,true)
         icon(8,1786f,129f,white)
-        val quick=listOf(if(v.dim) "Dim light" else "Full light",if(v.arc) "Arc on" else "Arc off","Idle preview")
+        val quick=listOf("Cinematic start","Progress arc","Idle preview")
         quick.forEachIndexed { i,n ->
             val x=1130f+237*i
             val f=i==v.index
-            glass(x,190f,219f,136f,36f,f)
-            icon(i,x+110,236f,if(f) black else white,1.8f)
-            text(n,x+110,295f,24f,215f,if(f) black else white,true,true)
+            val fg=if(f) black else white
+            glass(x,177f,219f,112f,32f,f)
+            if(i==2) icon(2,x+110,213f,fg,1.43f)
+            else {
+                val state = if(i==0) v.cinematic else v.arc
+                val phase = if(v.reduced || v.switched!=i) 1f else easeOut((SystemClock.uptimeMillis()-v.switchedAt)/210f)
+                if(phase<1) v.postInvalidateOnAnimation()
+                box(x+77,198f,66f,34f,17f,if(state) fg else alpha(fg,80))
+                drawCircle(x+94+32*(if(state) phase else 1-phase),215f,13f,paint(if(f) white else black))
+            }
+            text(n,x+110,266f,23f,211f,fg,true,true)
         }
-        text("Background",1131f,391f,29f,335f,white,true)
-        text(names.getOrNull(v.wallpaper) ?: "Match artwork",1621f,390f,24f,208f,white)
+        fun slider(i:Int,y:Float,label:String,value:Float?) {
+            val focused=v.index==i
+            val color=if(focused) black else white
+            glass(1129f,y,698f,71f,32f,focused)
+            text(label,1155f,y+44,24f,245f,color,true)
+            if(value==null) text("Use TV remote",1555f,y+44,23f,240f,color)
+            else {
+                box(1402f,y+31,293f,9f,4f,alpha(color,53))
+                box(1402f,y+31,293*value,9f,4f,color)
+                drawCircle(1402+293*value,y+35f,11f,paint(color))
+                text((value*100).roundToInt().toString()+"%",1724f,y+44,23f,96f,color)
+            }
+        }
+        slider(12,308f,"Home brightness",v.light/100f)
+        slider(13,391f,"Media volume",v.panel.volume)
+        text("Background",1131f,511f,27f,335f,white,true)
+        text(names.getOrNull(v.wallpaper) ?: "Match artwork",1621f,511f,23f,208f,white)
         wallpapers.forEachIndexed { i,res ->
             val x=1130f+178*i
-            image(art.local(res),x,416f,160f,116f,24f)
-            box(x,416f,160f,116f,24f,0x55000000)
-            box(x,416f,160f,116f,24f,0x66ffffff,1.5f)
-            text((if(v.wallpaper==i) "✓ " else "")+names[i],x+14,510f,22f,141f,white,true)
-            if(v.index==i+3) box(x-5,411f,170f,126f,28f,white,4f)
+            image(art.local(res),x,533f,160f,100f,24f)
+            box(x,533f,160f,100f,24f,0x55000000)
+            box(x,533f,160f,100f,24f,0x66ffffff,1.5f)
+            text((if(v.wallpaper==i) "✓ " else "")+names[i],x+14,615f,22f,141f,white,true)
+            if(v.index==i+3) box(x-5,528f,170f,110f,28f,white,4f)
+        }
+        val audio=m.audio
+        val status = when {
+            audio.permissionNeeded -> "Access off"
+            !audio.adapterOn -> "Off"
+            else -> audio.connectedName ?: "No audio device"
+        }
+        val media=v.panel.media
+        val widgets = listOf(
+            Triple("Bluetooth",status,if(audio.permissionNeeded) "Allow nearby devices" else "Audio settings"),
+            Triple("Now Playing",media?.title ?: if(v.panel.blocked) "Access off" else "No active media",
+                media?.subtitle ?: "Notification access")
+        )
+        widgets.forEachIndexed { i,entry ->
+            val x=91f+i*437
+            val active=v.index==14+i
+            val color=if(active) black else white
+            box(x,830f,413f,170f,44f,0x88081019.toInt())
+            glass(x,830f,413f,170f,44f,active)
+            text(entry.first,x+31,875f,23f,305f,if(active) black else accent,true)
+            if(i==0) {
+                save()
+                translate(x+365,868f)
+                drawPath(Path().apply {moveTo(-11f,-9f);lineTo(9f,9f);lineTo(0f,18f);lineTo(0f,-18f);lineTo(9f,-9f);lineTo(-11f,9f)},paint(color,2.6f))
+                restore()
+            } else for(j in 0..4) {
+                val h=listOf(4f,11f,16f,7f,12f)[j]
+                drawLine(x+343+8*j,866-h,x+343+8*j,866+h,paint(color,4f))
+            }
+            text(entry.second,x+31,928f,31f,356f,color,true)
+            text(entry.third,x+31,970f,22f,353f,alpha(color,201))
         }
         val options = listOf("Motion" to if(v.reduced) "Reduced" else "Standard",
             "CineLive" to "TV Listings", "Apps & dock" to "Manage",
             "Check for Updates" to "GitHub Releases", "More settings" to "System & layout")
-        glass(1128f,571f,698f,412f,36f,false)
+        glass(1128f,657f,698f,341f,36f,false)
         options.forEachIndexed { i,entry ->
-            val y=574f+i*81
+            val y=658f+i*67
             val f=i+7==v.index
-            if(f) glass(1133f,y,688f,80f,30f,true)
+            if(f) glass(1133f,y,688f,66f,30f,true)
             else if(i>0) drawLine(1213f,y,1795f,y,paint(0x22ffffff,1.5f))
-            icon(i+3,1176f,y+41,if(f) black else white,1.28f)
-            text(entry.first,1215f,y+50,26f,333f,if(f) black else white,true)
-            text(entry.second,1556f,y+49,22f,213f,if(f) black else white)
-            text("›",1780f,y+51,36f,32f,if(f) black else white)
+            icon(i+3,1176f,y+34,if(f) black else white,1.28f)
+            text(entry.first,1215f,y+43,26f,333f,if(f) black else white,true)
+            text(entry.second,1556f,y+42,22f,213f,if(f) black else white)
+            text("›",1780f,y+44,36f,32f,if(f) black else white)
         }
         restore()
     }

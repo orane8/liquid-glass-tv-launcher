@@ -137,4 +137,37 @@ class ReelTest {
         assertEquals(0,v.row)
         assertTrue(v.box.isEmpty())
     }
+
+    @Test fun slidersAndAccessCardsReturnToControls() {
+        val v=launch()
+        v.press(KEYCODE_DPAD_UP,KEYCODE_DPAD_UP,KEYCODE_DPAD_RIGHT,KEYCODE_DPAD_CENTER)
+        v.press(KEYCODE_DPAD_LEFT)
+        assertEquals(14,v.index)
+        v.press(KEYCODE_DPAD_DOWN)
+        assertEquals(15,v.index)
+        v.press(KEYCODE_DPAD_RIGHT,KEYCODE_DPAD_DOWN)
+        assertEquals(12,v.index)
+        repeat(25) { v.press(KEYCODE_DPAD_LEFT) }
+        assertEquals(15,v.light)
+        repeat(25) { v.press(KEYCODE_DPAD_RIGHT) }
+        assertEquals(100,v.light)
+        v.press(KEYCODE_DPAD_DOWN)
+        assertEquals(13,v.index)
+        repeat(5) { v.press(KEYCODE_DPAD_DOWN) }
+        assertEquals(10,v.index)
+        v.press(KEYCODE_DPAD_DOWN)
+        assertEquals(11,v.index)
+    }
+
+    @Test fun launchPreferenceIsIndependentOfReducedMotion() {
+        val v=launch()
+        v.press(KEYCODE_DPAD_UP,KEYCODE_DPAD_UP,KEYCODE_DPAD_RIGHT,KEYCODE_DPAD_CENTER)
+        val motion=v.reduced
+        val enabled=v.cinematic
+        v.press(KEYCODE_DPAD_CENTER)
+        assertEquals(!enabled,v.cinematic)
+        assertEquals(!enabled,v.prefs.getBoolean("cinematic",enabled))
+        assertEquals(motion,v.reduced)
+        assertTrue(v.launchMs in 1L..999L)
+    }
 }
