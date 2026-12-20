@@ -94,4 +94,19 @@ class ReelTest {
             bitmap.recycle()
         }
     }
+
+    @Test fun onePressAdvancesImmediatelyAndTheStripSettles() {
+        val v = launch()
+        v.press(KEYCODE_DPAD_RIGHT)
+        assertTrue(v.browsing)
+        assertEquals(v.model.cw[1], v.selected)
+        v.press(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT)
+        assertEquals(v.model.cw[2], v.selected)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(2500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(v.browsing)
+        v.press(KEYCODE_DPAD_LEFT,KEYCODE_DPAD_DOWN)
+        assertFalse(v.browsing)
+        assertEquals(4,v.primary)
+    }
 }

@@ -14,6 +14,12 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
+// Long CDN and TV provider URLs can share the entire first 96 characters.
+internal fun artworkFileName(key: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+    return "reel-" + java.math.BigInteger(1, digest).toString(16).padStart(64, '0')
+}
+
 class RemoteImages(context: Context, private val memory: BitmapCache) {
     private val app = context.applicationContext
     private val dir = File(context.cacheDir, "posters").apply { mkdirs() }
@@ -124,8 +130,7 @@ class RemoteImages(context: Context, private val memory: BitmapCache) {
     }
 
     private fun fileFor(key: String): File {
-        val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_").take(96)
-        return File(dir, safe)
+        return File(dir, artworkFileName(key))
     }
 
     companion object {

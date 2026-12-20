@@ -33,7 +33,16 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     var lastTurn = 0L
     var lastIdle = 0L
     var opened = 0L
-    var previous: CwItem? = null
+    var browsing = false
+    private val settle = Runnable {
+        browsing = false
+        invalidate()
+    }
+    private fun endBrowse() {
+        removeCallbacks(settle)
+        browsing = false
+        lastTurn = 0L
+    }
     private var pressedApp: AppEntry? = null
     private val design = ReelDesign(this)
     private val sleep = Runnable {
@@ -57,8 +66,11 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         isFocusable = true
         isFocusableInTouchMode = true
         model.onContinue = {
-            val keep = selected?.id
-            selected = model.cw.firstOrNull { it.id == keep } ?: model.cw.firstOrNull()
+            val old = selected
+            selected = model.cw.firstOrNull { it.id == old?.id }
+                ?: old?.let { chosen -> model.cw.firstOrNull { sameContinue(it, chosen) } }
+                ?: model.cw.firstOrNull()
+            if (model.cw.size < 2) endBrowse()
             invalidate()
         }
         model.onCatalog = {
@@ -89,6 +101,7 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     override fun onDetachedFromWindow() {
         removeCallbacks(sleep)
         removeCallbacks(clock)
+        endBrowse()
         design.dispose()
         super.onDetachedFromWindow()
     }
@@ -140,7 +153,7 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
         index = 0
         row = 0
         result = -1
-        previous = null
+        endBrowse()
         opened = SystemClock.uptimeMillis()
         when (page) {
             ReelPage.Movies -> model.ensureMovies()
@@ -187,6 +200,7 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
     }
 
     private fun homeKey(x: Int, y: Int, ok: Boolean) {
+        if (ok || y != 0) endBrowse()
         val item = selected
         when {
             ok -> when (primary) {
@@ -207,7 +221,10 @@ internal class ReelView(val host: Activity, val model: Controller) : LauncherShe
             model.cw.size > 1 -> {
                 val items = model.cw
                 val pos = items.indexOfFirst { it.id == item?.id }.coerceAtLeast(0)
-                previous = item
+                // Update title and action together, even on the first frame of a turn.
+                browsing = true
+                removeCallbacks(settle)
+                postDelayed(settle, 2400L)
                 selected = items[(pos + x + items.size) % items.size]
                 lastTurn = SystemClock.uptimeMillis()
                 primary = 0

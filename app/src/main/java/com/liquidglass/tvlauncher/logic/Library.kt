@@ -294,7 +294,7 @@ fun LocalPlay.asContinue(): CwItem = CwItem(
     synopsis = synopsis.ifBlank { meta },
     genreLine = meta,
     subtitle = meta,
-    progress = 0.12f,
+    progress = 0f,
     source = "Launched",
     art = Art.entries.firstOrNull { it.name == art } ?: Art.Rain,
     ambient = ambient,
@@ -385,8 +385,14 @@ fun mergeRealContinue(launched: List<CwItem>, remote: List<CwItem>, limit: Int =
         val index = out.indexOfFirst { sameContinue(it, item) }
         if (index >= 0) {
             val kept = out[index]
-            if (kept.intentUri.isNullOrBlank() && !item.intentUri.isNullOrBlank()) {
-                out[index] = item.copy(engagement = maxOf(kept.engagement, item.engagement))
+            val providerProgress = kept.programTable == "local" && item.programTable != "local" &&
+                item.remainingMs != null
+            if (providerProgress || (kept.intentUri.isNullOrBlank() && !item.intentUri.isNullOrBlank())) {
+                out[index] = item.copy(
+                    engagement = maxOf(kept.engagement, item.engagement),
+                    imdbId = item.imdbId ?: kept.imdbId,
+                    posterUri = item.posterUri ?: kept.posterUri,
+                )
             }
             continue
         }
@@ -397,12 +403,23 @@ fun mergeRealContinue(launched: List<CwItem>, remote: List<CwItem>, limit: Int =
 }
 
 fun sameContinue(left: CwItem, right: CwItem): Boolean {
+    val a = imdbKey(left.id,left.imdbId)
+    val b = imdbKey(right.id,right.imdbId)
+    if (a != null && b != null && a != b) return false
+    val first = episodeHint(left.subtitle)
+    val second = episodeHint(right.subtitle)
+    if (first.season != null && second.season != null && first.season != second.season) return false
+    if (first.episode != null && second.episode != null && first.episode != second.episode) return false
+    if (a != null && a == b && first == second && (first.episode != null ||
+            (continueMediaType(left) == "movie" && continueMediaType(right) == "movie"))) return true
     val leftUri = left.intentUri?.trim()?.lowercase().orEmpty()
     val rightUri = right.intentUri?.trim()?.lowercase().orEmpty()
     if (leftUri.isNotBlank() && leftUri == rightUri) return true
     if (!left.title.trim().equals(right.title.trim(), ignoreCase = true)) return false
-    val leftSub = left.subtitle.trim()
-    val rightSub = right.subtitle.trim()
+    val leftSub = left.subtitle.substringBeforeLast(" · ", left.subtitle).takeIf { left.subtitle.endsWith("m left") }
+        ?.trim() ?: left.subtitle.trim()
+    val rightSub = right.subtitle.substringBeforeLast(" · ", right.subtitle).takeIf { right.subtitle.endsWith("m left") }
+        ?.trim() ?: right.subtitle.trim()
     return leftSub.isBlank() || rightSub.isBlank() || leftSub.equals(rightSub, ignoreCase = true)
 }
 
@@ -502,6 +519,10 @@ fun search(query: String, titles: List<SearchTitle>, apps: List<AppRef>): List<S
         .toList()
     return titleHits + SearchHit.CineLiveQuery(trimmed) + appHits
 }
+
+// Only the provider knows the playback position. A local launch is not progress.
+fun remainingPlaybackMs(durationMs: Long, positionMs: Long): Long? =
+    if (positionMs > 0 && durationMs > positionMs) durationMs - positionMs else null
 
 fun remainingLabel(durationMs: Long, positionMs: Long): String? {
     if (durationMs <= 0L) return null

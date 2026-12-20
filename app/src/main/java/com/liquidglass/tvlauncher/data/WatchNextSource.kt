@@ -32,6 +32,7 @@ import com.liquidglass.tvlauncher.logic.inSampleSize
 import com.liquidglass.tvlauncher.logic.programBucket
 import com.liquidglass.tvlauncher.logic.progressFraction
 import com.liquidglass.tvlauncher.logic.remainingLabel
+import com.liquidglass.tvlauncher.logic.remainingPlaybackMs
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.roundToInt
@@ -235,6 +236,7 @@ class WatchNextSource(context: Context) {
             ambient = ambientForTitle(title),
             intentUri = intentUri,
             watchNextId = id.takeIf { it >= 0 },
+            remainingMs = remainingPlaybackMs(duration, position),
             percentLabel = if (duration > 0L) "${(progress * 100).roundToInt()}% watched" else "",
             providerPackage = provider,
             programTable = table,

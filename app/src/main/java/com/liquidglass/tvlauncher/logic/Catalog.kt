@@ -53,6 +53,7 @@ data class CwItem(
     val backgroundUri: String? = null,
     val imdbId: String? = null,
     val logoUri: String? = null,
+    val remainingMs: Long? = null,
 )
 
 fun filterTitles(items: List<TitleCard>, genre: Genre): List<TitleCard> = when (genre) {

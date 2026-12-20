@@ -145,19 +145,18 @@ internal class ReelDesign(private val v: ReelView) {
 
     private fun Canvas.home() {
         val now = SystemClock.uptimeMillis()
-        val t = if (v.reduced || v.previous==null) 1f else ((now-v.lastTurn)/420f).coerceIn(0f,1f)
+        val t = if (v.reduced || !v.browsing) 1f else ((now-v.lastTurn)/300f).coerceIn(0f,1f)
         val turn = sin(t*PI).toFloat()
         val idle = if (!v.idle) 0f else if(v.reduced) 1f else ((now-v.lastIdle)/590f).coerceIn(0f,1f)
         if (t<1 || (v.idle && idle<1f)) v.postInvalidateOnAnimation()
-        val item = if (t<.48f) v.previous else v.selected
-        if (t==1f) v.previous=null
+        val item = v.selected
         val title = item?.title ?: "Up Next"
         val bitmap = art.cover(item?.posterUri,item?.imdbId)
         if (item != null) {
             accent = art.accent(item)
             val items = m.cw
             val pos = items.indexOfFirst { it.id == item.id }
-            if (pos >= 0 && items.size > 1 && t == 1f) {
+            if (pos >= 0 && items.size > 1 && t == 1f && !v.browsing) {
                 for (step in listOf(1,-1)) {
                     val next = items[(pos+step+items.size)%items.size]
                     art.cover(next.posterUri,next.imdbId)
@@ -195,13 +194,25 @@ internal class ReelDesign(private val v: ReelView) {
         ink.letterSpacing=-.045f
         val size = (116f*798/ink.measureText(title).coerceAtLeast(1f)).coerceIn(62f,116f)
         text(title,105f,427f,size,825f,white,true)
-        val info = item?.let { listOf(it.genreLine,it.subtitle).filter(String::isNotBlank).distinct().joinToString("   ·   ") }
+        val info = item?.let {
+            listOf(it.genreLine,it.subtitle).flatMap { line -> line.split('·') }
+                .map(String::trim).filter { part -> part.isNotBlank() && !part.endsWith("m left") }
+                .distinct().joinToString("   ·   ")
+        }
         text(info ?: m.syncMessage,111f,499f,27f,806f,muted)
         description(item?.synopsis ?: "Connect CineLive to see your viewing progress here.",111f,572f,768f)
-        val status = item?.subtitle?.substringAfterLast(" · ")?.takeIf { it.endsWith(" left") } ?: item?.percentLabel.orEmpty()
+        val status = item?.remainingMs?.let { remainingLabel(it,0) }
+            ?: item?.percentLabel?.takeIf { item.programTable != "local" }.orEmpty()
         val resume = when { item==null -> "Sync CineLive"; m.usingStarters -> "▶   Play"; status.isBlank() -> "▶   Resume"; else -> "▶   Resume    ·    $status" }
         pill(resume,111f,674f,387f,88f,p==0,28f)
         pill("Details",522f,674f,178f,88f,p==1,28f)
+        if (item?.remainingMs != null && !m.usingStarters && item.programTable != "local") {
+            val end = Date(System.currentTimeMillis() + item.remainingMs)
+            drawCircle(752f,718f,13f,paint(accent,2f))
+            drawLine(752f,710f,752f,718f,paint(accent,2f))
+            drawLine(752f,718f,758f,721f,paint(accent,2f))
+            text("Ends ${clock.format(end)}",778f,727f,24f,212f,muted)
+        }
         val pins = v.pins
         (pins.map { it.label }+listOf("Movies","Shows","All apps")).forEachIndexed { i,label ->
             val x = 169f+157*i
@@ -222,6 +233,11 @@ internal class ReelDesign(private val v: ReelView) {
             text(label,x,986f,23f,146f,white,true,true)
         }
         val pos = m.cw.indexOfFirst { it.id==item?.id }.coerceAtLeast(0)
+        if (v.browsing && m.cw.size > 1) {
+            queue(pos)
+            if (idle>0) restore()
+            return
+        }
         val last = m.cw.lastIndex.coerceAtLeast(1)
         text("‹",1122f,963f,56f,60f)
         for (i in 0..20) {
@@ -233,6 +249,30 @@ internal class ReelDesign(private val v: ReelView) {
         text("${if(item==null) 0 else pos+1}  /  ${m.cw.size}",1511f,959f,26f,131f,white,true)
         text("›",1661f,963f,56f,60f)
         if(idle>0) restore()
+    }
+
+    private fun Canvas.queue(pos: Int) {
+        val visible = min(5,m.cw.size)
+        val start = (pos - visible/2).coerceIn(0,m.cw.size-visible)
+        val left = 1386f - (visible*99 + 130)/2f
+        box(left-22,894f,visible*99+174f,138f,31f,0x88090e15.toInt())
+        box(left-22,894f,visible*99+174f,138f,31f,0x32ffffff,1.4f)
+        for (j in 0 until visible) {
+            val entry = m.cw[start+j]
+            val active = start+j == pos
+            val x = left+99*j
+            val w = if (active) 72f else 60f
+            val top = 963f-w*.75f
+            val bmp = art.cover(entry.posterUri,entry.imdbId)
+            box(x,top,w,w*1.5f,8f,0xff202d3a.toInt())
+            if (bmp != null) image(bmp,x,top,w,w*1.5f,8f)
+            else text((start+j+1).toString(),x+w/2,972f,24f,w,muted,true,true)
+            if (active) box(x-5,top-5,w+10,w*1.5f+10,12f,accent,3f)
+            else box(x,top,w,w*1.5f,8f,0x33000000)
+        }
+        val x = left+visible*99
+        drawLine(x,932f,x,994f,paint(0x44ffffff,1.5f))
+        text("${pos+1}  /  ${m.cw.size}",x+76,973f,26f,128f,white,true,true)
     }
 
     private fun Canvas.header(title: String) {
