@@ -103,8 +103,19 @@ fun showControlCenter(
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             background = glassDrawable(0xF2141824.toInt(), HAIRLINE, activity.dpf(28f))
             elevation = activity.dpf(28f)
-            val p = activity.dp(22)
+            val p = activity.dp(18)
             setPadding(p, p, p, p)
+        }
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = true
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(body)
         }
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -120,7 +131,7 @@ fun showControlCenter(
             text = "Control Center"
             styleBody(13f, 0xCCFFFFFF.toInt())
         })
-        panel.addView(header)
+        body.addView(header)
         val clockRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, activity.dp(10), 0, activity.dp(8))
@@ -147,7 +158,7 @@ fun showControlCenter(
         weatherCol.addView(cond)
         clockRow.addView(clockCol)
         clockRow.addView(weatherCol)
-        panel.addView(clockRow)
+        body.addView(clockRow)
         fun paintClock() {
             val cal = java.util.Calendar.getInstance()
             val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
@@ -161,7 +172,7 @@ fun showControlCenter(
             cond.text = if (weather.available) "${weather.condition}\nMount Vernon" else "Mount Vernon"
         }
         paintClock()
-        panel.addView(TextView(activity).apply {
+        body.addView(TextView(activity).apply {
             text = "QUICK TOGGLES"
             styleBody(11f, 0x99FFFFFF.toInt(), bold = true)
             letterSpacing = 0.12f
@@ -202,8 +213,8 @@ fun showControlCenter(
         toggles.addView(bt)
         toggles.addView(idle)
         toggles.addView(restart)
-        panel.addView(toggles)
-        panel.addView(TextView(activity).apply {
+        body.addView(toggles)
+        body.addView(TextView(activity).apply {
             text = "THEME"
             styleBody(11f, 0x99FFFFFF.toInt(), bold = true)
             letterSpacing = 0.12f
@@ -253,44 +264,56 @@ fun showControlCenter(
             themes.addView(card)
         }
         paintThemes()
-        panel.addView(themes)
-        panel.addView(TextView(activity).apply {
+        body.addView(themes)
+        body.addView(TextView(activity).apply {
             text = "HOME BACKGROUND"
             styleBody(11f, 0x99FFFFFF.toInt(), bold = true)
             letterSpacing = 0.12f
-            setPadding(0, activity.dp(12), 0, activity.dp(6))
+            setPadding(0, activity.dp(10), 0, activity.dp(6))
         })
         val backgrounds = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val backgroundRows = ArrayList<TextView>()
+        val backgroundLabels = listOf("Scenic 4K", "Color Mesh", "Obsidian", "Show Art")
         fun paintBackgrounds() {
             HomeBackground.entries.forEachIndexed { index, preset ->
                 val row = backgroundRows[index]
                 val on = controller.homeBackground == preset
-                row.text = if (on) "${preset.label}  ✓" else preset.label
+                row.text = if (on) "${backgroundLabels[index]}  ✓" else backgroundLabels[index]
                 row.background = glassDrawable(if (on) 0x33FFFFFF else 0x14FFFFFF, if (on) 0xFFFFFFFF.toInt() else HAIRLINE, activity.dpf(12f), if (on) 2 else 1)
             }
         }
-        HomeBackground.entries.forEach { preset ->
-            val row = TextView(activity).apply {
-                styleBody(12f, bold = true)
-                setPadding(activity.dp(10), activity.dp(7), activity.dp(10), activity.dp(7))
-                isFocusable = true
-                isClickable = true
+        HomeBackground.entries.chunked(2).forEach { pair ->
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = activity.dp(4)
+                    bottomMargin = activity.dp(6)
                 }
-                setOnClickListener {
-                    controller.applyHomeBackground(preset)
-                    paintBackgrounds()
-                }
-                tvFocus(12f, scale = 1.02f)
             }
-            backgroundRows += row
+            pair.forEach { preset ->
+                val tile = TextView(activity).apply {
+                    gravity = Gravity.CENTER
+                    styleBody(12f, bold = true)
+                    setPadding(activity.dp(8), activity.dp(10), activity.dp(8), activity.dp(10))
+                    isFocusable = true
+                    isClickable = true
+                    contentDescription = preset.label
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = activity.dp(6)
+                    }
+                    setOnClickListener {
+                        controller.applyHomeBackground(preset)
+                        paintBackgrounds()
+                    }
+                    tvFocus(12f, scale = 1.02f)
+                }
+                backgroundRows += tile
+                row.addView(tile)
+            }
             backgrounds.addView(row)
         }
         paintBackgrounds()
-        panel.addView(backgrounds)
-        panel.addView(TextView(activity).apply {
+        body.addView(backgrounds)
+        body.addView(TextView(activity).apply {
             text = "SYSTEM"
             styleBody(11f, 0x99FFFFFF.toInt(), bold = true)
             letterSpacing = 0.12f
@@ -316,7 +339,8 @@ fun showControlCenter(
             }
         }
         system.addView(check)
-        panel.addView(system)
+        body.addView(system)
+        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(panel)
         panel.translationX = activity.dp(80).toFloat()
         panel.animate().translationX(0f).setDuration(220).start()

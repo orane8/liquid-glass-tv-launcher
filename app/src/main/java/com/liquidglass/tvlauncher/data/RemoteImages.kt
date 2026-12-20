@@ -71,7 +71,7 @@ class RemoteImages(context: Context, private val memory: BitmapCache) {
             connectTimeout = 6_000
             readTimeout = 8_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Lumen/2.1.1")
+            setRequestProperty("User-Agent", "Lumen/2.1.2")
         }
         return try {
             if (connection.responseCode !in 200..299) return null

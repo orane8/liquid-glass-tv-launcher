@@ -283,20 +283,19 @@ class ShellView(context: Activity, private val controller: Controller) : FrameLa
             gravity = Gravity.CENTER_VERTICAL
             chrome()
         }
-        listOf("⌕" to 4, "◉" to 5).forEach { (glyph, index) ->
+        listOf("Search" to 4, "Control" to 5).forEach { (label, index) ->
             val button = TextView(context).apply {
-                text = glyph
+                text = label
                 contentDescription = if (index == 4) "Search" else "Control Center"
-                gravity = Gravity.CENTER
-                styleBody(16f, bold = true)
-                background = glassDrawable(0x66141C28, 0x55FFFFFF, dpf(18f))
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(8) }
-                isFocusable = true
-                isClickable = true
+                asPill(0x66101620, radiusDp = 16f)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                includeFontPadding = false
+                setPadding(dp(12), dp(4), dp(12), dp(4))
                 setOnClickListener { onNav(index) }
-                tvFocus(18f, scale = 1.06f)
             }
-            actionsRight.addView(button)
+            actionsRight.addView(button, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            })
             navButtons += button
         }
         navButtons.forEach { it.id = View.generateViewId() }
